@@ -1,0 +1,18 @@
+spring:
+  datasource:
+    url: jdbc:mysql://order_mysql:3306/order_service?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+
+  jpa:
+    show-sql: false
+
+  redis:
+    host: redis
+
+  kafka:
+    bootstrap-servers: kafka:9092
+
+logging:
+  level:
+    com.swa.order: DEBUG
+    org.springframework.kafka: DEBUG
+    org.apache.kafka: WARN

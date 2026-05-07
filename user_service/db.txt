@@ -1,0 +1,28 @@
+-- Create schema/database
+CREATE DATABASE IF NOT EXISTS `user_service`;
+USE `user_service`;
+
+CREATE TABLE users (
+    id BINARY(16) NOT NULL,
+    username VARCHAR(100) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL, -- nếu bạn lưu hash (BCrypt)
+    status ENUM('ACTIVE', 'INACTIVE') DEFAULT 'ACTIVE',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT users_pkey PRIMARY KEY (id)
+);
+
+-- Index cho login nhanh
+CREATE INDEX idx_users_username ON users(username);
+
+
+INSERT INTO users (id, username, password, status)
+VALUES
+    (UNHEX(REPLACE(UUID(),'-','')), 'user1', '$2a$10$qo.jyfws22VsO5qJGFyo/eoLq/xqLYS.pl1tPuMsxByYTWzrYRAZK', 'ACTIVE'),
+    (UNHEX(REPLACE(UUID(),'-','')), 'user2', '$2a$10$qo.jyfws22VsO5qJGFyo/eoLq/xqLYS.pl1tPuMsxByYTWzrYRAZK', 'INACTIVE'),
+    (UNHEX(REPLACE(UUID(),'-','')), 'user4', '$2a$10$qo.jyfws22VsO5qJGFyo/eoLq/xqLYS.pl1tPuMsxByYTWzrYRAZK', 'ACTIVE'),
+    (UNHEX(REPLACE(UUID(),'-','')), 'user5', '$2a$10$qo.jyfws22VsO5qJGFyo/eoLq/xqLYS.pl1tPuMsxByYTWzrYRAZK', 'INACTIVE'),
+    (UNHEX(REPLACE(UUID(),'-','')), 'user3', '$2a$10$qo.jyfws22VsO5qJGFyo/eoLq/xqLYS.pl1tPuMsxByYTWzrYRAZK', 'ACTIVE');
+
+
+-- pass là 123456

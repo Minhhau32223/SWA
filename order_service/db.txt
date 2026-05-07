@@ -1,0 +1,62 @@
+-- Create schema/database
+CREATE DATABASE IF NOT EXISTS `order_service`;
+USE `order_service`;
+
+-- Orders table (main aggregate)
+CREATE TABLE orders (
+    id BINARY(16) NOT NULL,
+    customer_id BINARY(16) NOT NULL,
+    restaurant_id BINARY(16) NOT NULL,
+    tracking_id BINARY(16) NOT NULL UNIQUE,
+    total_price DECIMAL(10,2) NOT NULL, -- tổng giá trị đơn (sau discount)
+    discount_amount DECIMAL(10,2) DEFAULT 0.00, -- giảm giá áp dụng từ voucher
+    order_status ENUM('PENDING', 'PAID', 'APPROVED', 'CANCELLING', 'CANCELLED') NOT NULL,
+    rating TINYINT CHECK (rating BETWEEN 1 AND 5) NULL, -- rating sau khi APPROVED
+    street_address VARCHAR(255) NOT NULL,
+    voucher_id BINARY(16) DEFAULT NULL, -- chỉ lưu ID, không FK
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- thời gian tạo
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    failure_message TEXT DEFAULT NULL,
+    CONSTRAINT orders_pkey PRIMARY KEY (id)
+);
+
+-- Order items table (aggregate members - thuộc Order)
+CREATE TABLE order_items (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    order_id BINARY(16) NOT NULL,
+    product_id BINARY(16) NOT NULL,
+    price DECIMAL(10,2) NOT NULL,
+    quantity INTEGER NOT NULL,
+    CONSTRAINT order_items_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_order_id FOREIGN KEY (order_id)
+        REFERENCES orders(id)
+        ON DELETE CASCADE
+);
+
+-- Vouchers table (aggregate root riêng, không FK từ Order)
+CREATE TABLE vouchers (
+    id BINARY(16) NOT NULL,
+    code VARCHAR(50) NOT NULL UNIQUE,
+    discount_type ENUM('PERCENTAGE', 'FIXED') NOT NULL,
+    discount_value DECIMAL(10,2) NOT NULL,
+    valid_from TIMESTAMP NOT NULL,
+    valid_to TIMESTAMP NOT NULL,
+    CONSTRAINT vouchers_pkey PRIMARY KEY (id)
+);
+
+
+-- Indexes cho performance
+CREATE INDEX idx_orders_tracking_id ON orders(tracking_id);
+CREATE INDEX idx_orders_customer_id ON orders(customer_id);
+CREATE INDEX idx_orders_status ON orders(order_status);
+
+
+
+INSERT INTO order_service.vouchers (id, code, discount_type, discount_value, valid_from, valid_to)
+VALUES 
+(UUID_TO_BIN('550e8400-e29b-41d4-a716-446655440000'), 'DISCOUNT2023', 'PERCENTAGE', 20.00, '2023-10-01 00:00:00', '2026-01-01 23:59:59'), -- Còn hạn
+(UUID_TO_BIN('550e8400-e29b-41d4-a716-446655440001'), 'WINTER2023', 'FIXED', 15.00, '2023-11-01 00:00:00', '2026-02-01 23:59:59'), -- Còn hạn
+(UUID_TO_BIN('550e8400-e29b-41d4-a716-446655440002'), 'FALL2023', 'PERCENTAGE', 10.00, '2023-12-01 00:00:00', '2026-03-01 23:59:59'), -- Còn hạn
+(UUID_TO_BIN('550e8400-e29b-41d4-a716-446655440003'), 'SUMMER2023', 'FIXED', 25.00, '2023-05-01 00:00:00', '2023-08-31 23:59:59'), -- Hết hạn
+(UUID_TO_BIN('550e8400-e29b-41d4-a716-446655440004'), 'SPRING2023', 'PERCENTAGE', 30.00, '2023-03-01 00:00:00', '2023-06-30 23:59:59'); -- Hết hạn
+

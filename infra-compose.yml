@@ -1,0 +1,246 @@
+version: "3.8"
+
+services:
+  # Infrastructure Services
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    container_name: infra_zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - app_network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: infra_kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "9099:9099"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9099
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    networks:
+      - app_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: infra_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - app_network
+
+  # Distributed Tracing
+  zipkin:
+    image: openzipkin/zipkin
+    container_name: infra_zipkin
+    ports:
+      - "9411:9411"
+    networks:
+      - app_network
+
+  # Monitoring
+  prometheus:
+    image: prom/prometheus
+    container_name: infra_prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    networks:
+      - app_network
+
+  grafana:
+    image: grafana/grafana:10.0.0
+    container_name: infra_grafana
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    networks:
+      - app_network
+
+  # Service Discovery (Eureka Server)
+  discovery_server:
+    build:
+      context: .
+      dockerfile: discovery_server/Dockerfile
+    container_name: discovery_server
+    ports:
+      - "8761:8761"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    networks:
+      - app_network
+    depends_on:
+      - zipkin
+
+  # API Gateway
+  api_gateway:
+    build:
+      context: .
+      dockerfile: api_gateway/Dockerfile
+    container_name: api_gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery_server:8761/eureka
+    networks:
+      - app_network
+    depends_on:
+      - discovery_server
+      - zipkin
+
+  # User Service Database
+  user_mysql:
+    image: mysql:8.0
+    container_name: user_mysql
+    environment:
+      MYSQL_DATABASE: user_service
+      MYSQL_USER: user_user
+      MYSQL_PASSWORD: user_pass
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3310:3306"
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # User Service
+  user_service:
+    build:
+      context: .
+      dockerfile: user_service/user_container/Dockerfile
+    container_name: user_service
+    depends_on:
+      user_mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_started
+      discovery_server:
+        condition: service_started
+    ports:
+      - "8180:8180"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://payment_mysql:3306/payment_service?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_REDIS_HOST: redis
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery_server:8761/eureka
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+    networks:
+      - app_network
+
+  # Order Service Database
+  order_mysql:
+    image: mysql:8.0
+    container_name: order_mysql
+    environment:
+      MYSQL_DATABASE: order_service
+      MYSQL_USER: order_user
+      MYSQL_PASSWORD: order_pass
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3311:3306"
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Order Service
+  order_service:
+    build:
+      context: .
+      dockerfile: order_service/order_container/Dockerfile
+    container_name: order_service
+    depends_on:
+      order_mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_started
+      discovery_server:
+        condition: service_started
+    ports:
+      - "8181:8181"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_REDIS_HOST: redis
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery_server:8761/eureka
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+    networks:
+      - app_network
+
+  # Payment Service Database
+  payment_mysql:
+    image: mysql:8.0
+    container_name: payment_mysql
+    environment:
+      MYSQL_DATABASE: payment_service
+      MYSQL_USER: payment_user
+      MYSQL_PASSWORD: payment_pass
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3308:3306"
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Payment Service
+  payment_service:
+    build:
+      context: .
+      dockerfile: Payment_service-main/payment_container/Dockerfile
+    container_name: payment_service
+    depends_on:
+      payment_mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_started
+      discovery_server:
+        condition: service_started
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_REDIS_HOST: redis
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery_server:8761/eureka
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+    networks:
+      - app_network
+
+networks:
+  app_network:
+    name: app_network
+    driver: bridge
