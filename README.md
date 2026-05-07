@@ -1,60 +1,60 @@
-# SWA Microservices — He Thong Dat Hang & Thanh Toan
+# SWA Microservices — Hệ Thống Đặt Hàng & Thanh Toán
 
 ---
 
-## 1. Gioi Thieu
+## 1. Giới Thiệu
 
-**SWA Microservices** la mot he thong backend quan ly toan bo quy trinh dat hang va thanh toan, duoc xay dung tren nen tang kien truc **Microservices** ket hop voi **Domain-Driven Design (DDD)** va **Clean Architecture**.
+**SWA Microservices** là một hệ thống backend quản lý toàn bộ quy trình đặt hàng và thanh toán, được xây dựng trên nền tảng kiến trúc **Microservices** kết hợp với **Domain-Driven Design (DDD)** và **Clean Architecture**.
 
-He thong gom 5 service hoat dong doc lap, giao tiep voi nhau thong qua **Apache Kafka** (bat dong bo) va duoc dieu phoi boi **API Gateway** su dung **Spring Cloud Gateway**. Moi request deu duoc bao ve boi **JWT**, kiem soat tan suat boi **Rate Limiter (Bucket4j)** va co the cache phan hoi qua **Redis/Caffeine**.
+Hệ thống gồm 5 service hoạt động độc lập, giao tiếp với nhau thông qua **Apache Kafka** (bất đồng bộ) và được điều phối bởi **API Gateway** sử dụng **Spring Cloud Gateway**. Mỗi request đều được bảo vệ bởi **JWT**, kiểm soát tần suất bởi **Rate Limiter (Bucket4j)** và có thể cache phản hồi qua **Redis/Caffeine**.
 
-### Cac dich vu chinh
+### Các dịch vụ chính
 
-| Service | Port | Chuc nang |
+| Service | Port | Chức năng |
 |---|---|---|
-| API Gateway | 8080 | Dieu phoi, xac thuc JWT, Rate Limit, Cache |
-| Discovery Server | 8761 | Quan ly dinh danh service (Eureka) |
-| User Service | 8180 | Quan ly nguoi dung, xac thuc, dieu phoi lenh dat hang |
-| Order Service | 8181 | Xu ly nghiep vu don hang, voucher, danh gia |
-| Payment Service | 8082 | Xu ly giao dich thanh toan |
+| API Gateway | 8080 | Điều phối, xác thực JWT, Rate Limit, Cache |
+| Discovery Server | 8761 | Quản lý định danh service (Eureka) |
+| User Service | 8180 | Quản lý người dùng, xác thực, điều phối lệnh đặt hàng |
+| Order Service | 8181 | Xử lý nghiệp vụ đơn hàng, voucher, đánh giá |
+| Payment Service | 8082 | Xử lý giao dịch thanh toán |
 
-### Cac tinh nang chinh
+### Các tính năng chính
 
-| Tinh nang | Mo ta |
+| Tính năng | Mô tả |
 |---|---|
-| Dang nhap & JWT | Xac thuc nguoi dung, cap token |
-| Tao don hang | Gui lenh qua Kafka, xu ly bat dong bo |
-| Xem danh sach don | Lay tat ca don theo customerId |
-| Cap nhat don hang | Thay doi danh sach san pham |
-| Ap dung voucher | Giam gia theo ma |
-| Thanh toan | Xu ly giao dich, tu dong cap nhat trang thai don |
-| Duyet don hang | Chuyen trang thai sang APPROVED |
-| Danh gia | Danh gia don hang da duoc duyet (1-5 sao) |
-| Thong ke | Tong quan doanh thu va so don hang |
-| Quan sat | Distributed tracing (Zipkin), metrics (Prometheus/Grafana) |
+| Đăng nhập & JWT | Xác thực người dùng, cấp token |
+| Tạo đơn hàng | Gửi lệnh qua Kafka, xử lý bất đồng bộ |
+| Xem danh sách đơn | Lấy tất cả đơn theo customerId |
+| Cập nhật đơn hàng | Thay đổi danh sách sản phẩm |
+| Áp dụng voucher | Giảm giá theo mã |
+| Thanh toán | Xử lý giao dịch, tự động cập nhật trạng thái đơn |
+| Duyệt đơn hàng | Chuyển trạng thái sang APPROVED |
+| Đánh giá | Đánh giá đơn hàng đã được duyệt (1-5 sao) |
+| Thống kê | Tổng quan doanh thu và số đơn hàng |
+| Quan sát | Distributed tracing (Zipkin), metrics (Prometheus/Grafana) |
 
-### Luong hoat dong
+### Luồng hoạt động
 
 ```
 [Postman / Client]
         |
         v
-[API Gateway :8080]   <- Xac thuc JWT + Rate Limit (10 req/phut/IP)
+[API Gateway :8080]   <- Xác thực JWT + Rate Limit (10 req/phút/IP)
         |
         +---> [User Service :8180]
-        |           |-- POST /auth/login       -> Cap JWT
-        |           |-- POST /orders           -> Gui Kafka (order-request)
-        |           |-- GET  /orders           -> Lay danh sach don
-        |           |-- POST /orders/{id}/...  -> Cac thao tac tren don hang
+        |           |-- POST /auth/login       -> Cấp JWT
+        |           |-- POST /orders           -> Gửi Kafka (order-request)
+        |           |-- GET  /orders           -> Lấy danh sách đơn
+        |           |-- POST /orders/{id}/...  -> Các thao tác trên đơn hàng
         |
         +---> [Order Service :8181]
-        |           |-- Kafka: order-request   -> Xu ly, luu DB
-        |           |-- Kafka: payment_succeed -> Cap nhat don: PAID
-        |           |-- Kafka: payment_failed  -> Cap nhat don: CANCELLED
+        |           |-- Kafka: order-request   -> Xử lý, lưu DB
+        |           |-- Kafka: payment_succeed -> Cập nhật đơn: PAID
+        |           |-- Kafka: payment_failed  -> Cập nhật đơn: CANCELLED
         |
         +---> [Payment Service :8082]
-                    |-- POST /payments         -> Xu ly thanh toan
-                    |-- GET  /payments/{id}    -> Kiem tra trang thai
+                    |-- POST /payments         -> Xử lý thanh toán
+                    |-- GET  /payments/{id}    -> Kiểm tra trạng thái
                     |-- Kafka: payment_succeed / payment_failed
 ```
 
@@ -62,68 +62,68 @@ He thong gom 5 service hoat dong doc lap, giao tiep voi nhau thong qua **Apache 
 
 ## 2. Demo / Preview
 
-Sau khi khoi dong, co the truy cap cac giao dien quan tri:
+Sau khi khởi động, có thể truy cập các giao diện quản trị:
 
-| URL | Mo ta |
+| URL | Mô tả |
 |---|---|
-| http://localhost:8761 | Eureka Dashboard — Xem trang thai cac service |
-| http://localhost:9411 | Zipkin — Theo doi luong request giua cac service |
-| http://localhost:9090 | Prometheus — Thu thap metrics |
-| http://localhost:3000 | Grafana — Bieu do quan sat (admin / admin) |
+| http://localhost:8761 | Eureka Dashboard — Xem trạng thái các service |
+| http://localhost:9411 | Zipkin — Theo dõi luồng request giữa các service |
+| http://localhost:9090 | Prometheus — Thu thập metrics |
+| http://localhost:3000 | Grafana — Biểu đồ quan sát (admin / admin) |
 
-### Cac endpoint chinh qua API Gateway (http://localhost:8080)
+### Các endpoint chính qua API Gateway (http://localhost:8080)
 
-| Method | Endpoint | Auth | Mo ta |
+| Method | Endpoint | Auth | Mô tả |
 |---|---|---|---|
-| POST | /auth/login | Khong can | Dang nhap, nhan JWT |
-| POST | /orders | Bearer Token | Tao don hang |
-| GET | /orders | Bearer Token | Lay danh sach don hang |
-| GET | /orders/statistics | Bearer Token | Thong ke don hang |
-| POST | /orders/{id}/approve | Bearer Token | Duyet don hang |
-| POST | /orders/{id}/voucher | Bearer Token | Ap dung ma giam gia |
-| POST | /orders/{id}/rate | Bearer Token | Danh gia don hang |
-| POST | /payments | Bearer Token | Tao giao dich thanh toan |
-| GET | /payments/{id} | Bearer Token | Kiem tra trang thai thanh toan |
-| DELETE | /actuator/cache/clear | Khong can | Xoa cache Gateway |
+| POST | /auth/login | Không cần | Đăng nhập, nhận JWT |
+| POST | /orders | Bearer Token | Tạo đơn hàng |
+| GET | /orders | Bearer Token | Lấy danh sách đơn hàng |
+| GET | /orders/statistics | Bearer Token | Thống kê đơn hàng |
+| POST | /orders/{id}/approve | Bearer Token | Duyệt đơn hàng |
+| POST | /orders/{id}/voucher | Bearer Token | Áp dụng mã giảm giá |
+| POST | /orders/{id}/rate | Bearer Token | Đánh giá đơn hàng |
+| POST | /payments | Bearer Token | Tạo giao dịch thanh toán |
+| GET | /payments/{id} | Bearer Token | Kiểm tra trạng thái thanh toán |
+| DELETE | /actuator/cache/clear | Không cần | Xóa cache Gateway |
 
-### Tai khoan test mac dinh
+### Tài khoản test mặc định
 
-| Username | Password | Trang thai |
+| Username | Password | Trạng thái |
 |---|---|---|
 | user1 | 123456 | ACTIVE |
 | user3 | 123456 | ACTIVE |
 | user4 | 123456 | ACTIVE |
 
-### Ma voucher giam gia san co
+### Mã voucher giảm giá sẵn có
 
-| Ma | Loai | Gia tri | Han su dung |
+| Mã | Loại | Giá trị | Hạn sử dụng |
 |---|---|---|---|
-| DISCOUNT2023 | PERCENTAGE | Giam 20% | Con han |
-| WINTER2023 | FIXED | Giam 15,000 | Con han |
-| FALL2023 | PERCENTAGE | Giam 10% | Con han |
+| DISCOUNT2023 | PERCENTAGE | Giảm 20% | Còn hạn |
+| WINTER2023 | FIXED | Giảm 15,000 | Còn hạn |
+| FALL2023 | PERCENTAGE | Giảm 10% | Còn hạn |
 
 ---
 
-## 3. Cong Nghe Su Dung (Tech Stack)
+## 3. Công Nghệ Sử Dụng (Tech Stack)
 
-| Nhom | Cong nghe |
+| Nhóm | Công nghệ |
 |---|---|
-| Ngon ngu & Framework | Java 21, Spring Boot 3.5.6 |
-| Kien truc | Microservices, DDD, Clean Architecture |
+| Ngôn ngữ & Framework | Java 21, Spring Boot 3.5.6 |
+| Kiến trúc | Microservices, DDD, Clean Architecture |
 | API Gateway | Spring Cloud Gateway |
 | Service Discovery | Netflix Eureka |
 | Message Broker | Apache Kafka |
-| Bao mat | Spring Security, JWT (JJWT 0.12.6) |
-| Co so du lieu | MySQL 8.0 (3 database doc lap) |
+| Bảo mật | Spring Security, JWT (JJWT 0.12.6) |
+| Cơ sở dữ liệu | MySQL 8.0 (3 database độc lập) |
 | Cache | Redis 7, Caffeine Cache |
 | Rate Limiting | Bucket4j |
-| Theo doi | Zipkin, Prometheus, Grafana, Micrometer |
-| Trien khai | Docker, Docker Compose |
-| Cong cu ho tro | MapStruct, Lombok, OpenAPI/Swagger |
+| Theo dõi | Zipkin, Prometheus, Grafana, Micrometer |
+| Triển khai | Docker, Docker Compose |
+| Công cụ hỗ trợ | MapStruct, Lombok, OpenAPI/Swagger |
 
 ---
 
-## 4. Cau Truc Thu Muc
+## 4. Cấu Trúc Thư Mục
 
 ```
 swa_final_2-main/
@@ -132,16 +132,16 @@ swa_final_2-main/
 |   |-- src/main/java/
 |   |   `-- security/
 |   |       |-- filter/
-|   |       |   |-- GatewayJwtFilter.java       # Xac thuc JWT moi request
-|   |       |   `-- GatewayRateLimitingFilter.java  # Gioi han 10 req/phut/IP
+|   |       |   |-- GatewayJwtFilter.java       # Xác thực JWT mỗi request
+|   |       |   `-- GatewayRateLimitingFilter.java  # Giới hạn 10 req/phút/IP
 |   |       `-- jwt/
 |   |           `-- JwtTokenProvider.java
-|   `-- src/main/resources/application.yml  # Cau hinh routing
+|   `-- src/main/resources/application.yml  # Cấu hình routing
 |
 |-- discovery_server/                   # Eureka Server
 |
 |-- common/
-|   `-- common_messaging/               # Cac DTO dung chung qua Kafka
+|   `-- common_messaging/               # Các DTO dùng chung qua Kafka
 |       `-- dto/
 |           |-- request/OrderRequestEvent.java
 |           `-- response/OrderResponseEvent.java
@@ -156,7 +156,7 @@ swa_final_2-main/
 |   |   `-- rest/
 |   |       |-- AuthController.java     # POST /auth/login
 |   |       `-- OrderController.java    # /orders/**
-|   `-- db.txt                          # SQL khoi tao User DB
+|   `-- db.txt                          # SQL khởi tạo User DB
 |
 |-- order_service/
 |   |-- order_domain/
@@ -167,10 +167,10 @@ swa_final_2-main/
 |   |-- order_dataaccess/               # JPA, MySQL Repository
 |   |-- order_messaging/                # Kafka Consumers
 |   |   `-- listener/
-|   |       |-- OrderRequestConsumer.java    # Xu ly lenh tu User Service
-|   |       `-- PaymentResponseConsumer.java # Nhan ket qua thanh toan
+|   |       |-- OrderRequestConsumer.java    # Xử lý lệnh từ User Service
+|   |       `-- PaymentResponseConsumer.java # Nhận kết quả thanh toán
 |   |-- order_container/                # Entry point, Config
-|   `-- db.txt                          # SQL khoi tao Order DB (co voucher)
+|   `-- db.txt                          # SQL khởi tạo Order DB (có voucher)
 |
 |-- payment_service/
 |   |-- payment_domain/
@@ -185,38 +185,38 @@ swa_final_2-main/
 |   |-- payment_container/              # Entry point, REST Controllers
 |   |   `-- rest/
 |   |       `-- PaymentController.java  # POST /payments, GET /payments/{id}
-|   `-- db.sql                          # SQL khoi tao Payment DB
+|   `-- db.sql                          # SQL khởi tạo Payment DB
 |
-|-- infra-compose.yml                   # Docker Compose khoi chay toan bo he thong
+|-- infra-compose.yml                   # Docker Compose khởi chạy toàn bộ hệ thống
 `-- pom.xml                             # Root Parent POM
 ```
 
 ---
 
-## 5. Cai Dat (Installation)
+## 5. Cài Đặt (Installation)
 
-### Buoc 1: Yeu cau tien quyet
+### Bước 1: Yêu cầu tiên quyết
 
-- Docker Desktop 4.x tro len
+- Docker Desktop 4.x trở lên
 - Java 21
-- Maven 3.9+ (hoac su dung mvnw kem theo)
+- Maven 3.9+ (hoặc sử dụng mvnw kèm theo)
 
-### Buoc 2: Clone du an
+### Bước 2: Clone dự án
 
 ```bash
 git clone <repository-url>
 cd swa_final_2-main
 ```
 
-### Buoc 3: Build source code
+### Bước 3: Build source code
 
-Chay tung lenh theo thu tu tren Windows (su dung `mvnw.cmd`):
+Chạy từng lệnh theo thứ tự trên Windows (sử dụng `mvnw.cmd`):
 
 ```bash
 # Build common
 cd common\common_messaging && mvnw.cmd install -DskipTests -N && cd ..\..
 
-# Build order_service theo thu tu phu thuoc
+# Build order_service theo thứ tự phụ thuộc
 cd order_service\order_domain\order_domain_core && mvnw.cmd install -DskipTests && cd ..\..\..
 cd order_service\order_domain\order_application_service && mvnw.cmd install -DskipTests && cd ..\..\..
 cd order_service\order_dataaccess && mvnw.cmd install -DskipTests && cd ..\..
@@ -226,82 +226,82 @@ cd order_service\order_container && mvnw.cmd package -DskipTests && cd ..\..
 # Build payment_service
 cd payment_service\payment_container && mvnw.cmd package -DskipTests && cd ..\..
 
-# Build user_service (tuong tu)
+# Build user_service (tương tự)
 cd user_service\user_container && mvnw.cmd package -DskipTests && cd ..\..
 ```
 
-### Buoc 4: Khoi dong bang Docker Compose
+### Bước 4: Khởi động bằng Docker Compose
 
 ```bash
 docker compose -f infra-compose.yml up --build -d
 ```
 
-Cho khoang **60-90 giay** de tat ca service khoi dong va dang ky voi Eureka.
+Chờ khoảng **60-90 giây** để tất cả service khởi động và đăng ký với Eureka.
 
-Kiem tra trang thai:
+Kiểm tra trạng thái:
 ```bash
 docker compose -f infra-compose.yml ps
 ```
 
-### Buoc 5: Khoi tao co so du lieu
+### Bước 5: Khởi tạo cơ sở dữ liệu
 
 ```bash
 # User DB (port 3310)
 mysql -h 127.0.0.1 -P 3310 -u root -proot < user_service/db.txt
 
-# Order DB (port 3311) — bao gom san du lieu voucher
+# Order DB (port 3311) — bao gồm sẵn dữ liệu voucher
 mysql -h 127.0.0.1 -P 3311 -u root -proot < order_service/db.txt
 
 # Payment DB (port 3308)
 mysql -h 127.0.0.1 -P 3308 -u root -proot < payment_service/db.sql
 ```
 
-### Buoc 6: Xac nhan he thong hoat dong
+### Bước 6: Xác nhận hệ thống hoạt động
 
-Truy cap http://localhost:8761 va kiem tra cac service sau phai hien thi trang thai **UP**:
+Truy cập http://localhost:8761 và kiểm tra các service sau phải hiển thị trạng thái **UP**:
 
 - USER-SERVICE
 - ORDER-SERVICE
 - PAYMENT-SERVICE
 - API-GATEWAY
 
-### Buoc 7: Test nhanh
+### Bước 7: Test nhanh
 
 ```bash
-# Dang nhap lay token
+# Đăng nhập lấy token
 curl -X POST http://localhost:8080/auth/login \
   -H "Content-Type: application/json" \
   -d "{\"username\": \"user1\", \"password\": \"123456\"}"
 ```
 
-### Tat he thong
+### Tắt hệ thống
 
 ```bash
-# Dung container, giu du lieu
+# Dừng container, giữ dữ liệu
 docker compose -f infra-compose.yml down
 
-# Dung va xoa toan bo du lieu
+# Dừng và xóa toàn bộ dữ liệu
 docker compose -f infra-compose.yml down -v
 ```
 
 ---
 
-## 6. Chay Test
+## 6. Chạy Test
 
-### Unit Test (Domain Logic — khong can Docker)
+### Unit Test (Domain Logic — không cần Docker)
 
 ```bash
 cd order_service\order_domain\order_domain_core
 mvnw.cmd test
-# Ket qua: 19/19 tests PASSED
+# Kết quả: 19/19 tests PASSED
 ```
 
-### Integration Test (can build cac module phu thuoc truoc)
+### Integration Test (cần build các module phụ thuộc trước)
 
 ```bash
 cd order_service\order_container
 mvnw.cmd test -Dspring.profiles.active=test
-# Ket qua: 11/11 tests PASSED
+# Kết quả: 11/11 tests PASSED
 ```
 
 ### Payment Service Test
@@ -309,5 +309,5 @@ mvnw.cmd test -Dspring.profiles.active=test
 ```bash
 cd payment_service
 ..\order_service\order_container\mvnw.cmd test -Dspring.profiles.active=test
-# Ket qua: BUILD SUCCESS — tat ca module
+# Kết quả: BUILD SUCCESS — tất cả module
 ```
